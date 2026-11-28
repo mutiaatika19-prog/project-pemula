@@ -1,0 +1,1515 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Pelacak Cairan & Berat Badan Jantung</title>
+  <!-- Memuat Tailwind CSS untuk tata letak responsif dan aksesibilitas tinggi -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Memuat font Inter agar mudah dibaca di layar ponsel -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <style>
+    /* Mengatur font utama dan kenyamanan baca untuk lansia/pasien */
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      background-color: #f8fafc;
+      color: #0f172a;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    /* Memastikan angka statistik tampil konsisten sejajar */
+    .tabular-nums {
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* Transisi halus pada bar kemajuan kuota minum */
+    .progress-fill {
+      transition: width 0.35s ease, background-color 0.35s ease;
+    }
+  </style>
+</head>
+<body class="min-h-screen pb-14">
+  <!-- Wadah notifikasi pesan non-blokir pengganti alert() -->
+  <div id="toast-container" class="fixed top-4 left-1/2 -translate-x-1/2 z-50 w-[92%] max-w-md space-y-2 pointer-events-none"></div>
+
+  <!-- Header Utama Aplikasi -->
+  <header class="bg-white border-b border-slate-200 sticky top-0 z-30 shadow-xs">
+    <div class="max-w-3xl mx-auto px-4 py-3.5 flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <div class="w-11 h-11 rounded-2xl bg-sky-600 text-white flex items-center justify-center shadow-sm shrink-0" aria-hidden="true">
+          <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 21.5c4.5 0 7.5-3.1 7.5-7.2 0-4.8-5.1-9.8-7.2-11.7a.45.45 0 0 0-.6 0C9.6 4.5 4.5 9.5 4.5 14.3c0 4.1 3 7.2 7.5 7.2Z" />
+          </svg>
+        </div>
+        <div>
+          <h1 class="text-lg sm:text-xl font-extrabold text-slate-900 leading-tight">
+            Catatan Cairan Jantung
+          </h1>
+          <p class="text-xs sm:text-sm text-slate-600">
+            Pantau minum, urin &amp; berat badan harian
+          </p>
+        </div>
+      </div>
+
+      <!-- Kontrol Tanggal Aktif -->
+      <div class="flex items-center gap-1.5 bg-slate-100 p-1.5 rounded-2xl border border-slate-200 w-full sm:w-auto justify-between sm:justify-start">
+        <button
+          id="btn-prev-day"
+          type="button"
+          class="p-2.5 rounded-xl bg-white text-slate-700 hover:bg-slate-50 active:scale-95 border border-slate-200 font-semibold"
+          aria-label="Hari sebelumnya"
+          title="Hari sebelumnya"
+        >
+          &larr;
+        </button>
+        <input
+          id="selected-date"
+          type="date"
+          class="bg-transparent text-sm sm:text-base font-bold text-slate-800 px-2 py-1.5 rounded-xl focus:outline-none focus:ring-2 focus:ring-sky-500 text-center"
+          aria-label="Pilih tanggal catatan"
+        />
+        <button
+          id="btn-today"
+          type="button"
+          class="px-3 py-2 rounded-xl bg-sky-100 text-sky-800 hover:bg-sky-200 active:scale-95 text-xs sm:text-sm font-bold"
+        >
+          Hari Ini
+        </button>
+        <button
+          id="btn-next-day"
+          type="button"
+          class="p-2.5 rounded-xl bg-white text-slate-700 hover:bg-slate-50 active:scale-95 border border-slate-200 font-semibold"
+          aria-label="Hari berikutnya"
+          title="Hari berikutnya"
+        >
+          &rarr;
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="max-w-3xl mx-auto px-4 pt-5 space-y-5">
+    <!-- Area Peringatan Klinis & Target Otomatis -->
+    <section id="alerts-section" class="space-y-2.5" aria-live="polite"></section>
+
+    <!-- Ringkasan Harian Utama (4 Kartu Angka Besar) -->
+    <section aria-labelledby="ringkasan-heading" class="bg-white rounded-3xl border border-slate-200 p-4 sm:p-5 shadow-xs space-y-4">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h2 id="ringkasan-heading" class="text-base sm:text-lg font-bold text-slate-900">
+            Ringkasan Tanggal <span id="display-date-label" class="text-sky-700"></span>
+          </h2>
+          <p class="text-xs sm:text-sm text-slate-600">
+            Batas target masuk: <strong id="display-target-label" class="text-slate-900">1500 ml</strong>
+          </p>
+        </div>
+        <button
+          id="btn-open-target-modal"
+          type="button"
+          class="px-4 py-2.5 rounded-2xl bg-slate-100 hover:bg-slate-200 active:scale-95 text-slate-800 text-sm font-bold border border-slate-300 transition"
+        >
+          Atur Target &amp; BB
+        </button>
+      </div>
+
+      <!-- Indikator Progres Sisa Kuota Minum -->
+      <div class="bg-slate-50 rounded-2xl p-3.5 border border-slate-200 space-y-2">
+        <div class="flex items-center justify-between text-sm font-bold">
+          <span id="quota-status-text" class="text-slate-800">Sisa kuota minum: 1500 ml</span>
+          <span id="quota-percent-text" class="tabular-nums text-sky-700">0%</span>
+        </div>
+        <div class="w-full h-4 bg-slate-200 rounded-full overflow-hidden" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="quota-progress-bar-wrap">
+          <div id="quota-progress-fill" class="progress-fill h-full bg-sky-600 rounded-full" style="width: 0%"></div>
+        </div>
+      </div>
+
+      <!-- 4 Metrik Utama -->
+      <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+        <!-- Total Cairan Masuk -->
+        <div class="rounded-2xl bg-sky-50 border border-sky-200 p-3.5">
+          <p class="text-xs font-bold uppercase tracking-wide text-sky-800">Total Masuk</p>
+          <p id="stat-intake" class="mt-1 text-2xl sm:text-3xl font-extrabold text-sky-950 tabular-nums">0 <span class="text-sm font-semibold">ml</span></p>
+          <p id="stat-intake-count" class="mt-1 text-xs text-sky-700">0 catatan minum/kuah</p>
+        </div>
+
+        <!-- Sisa Kuota -->
+        <div id="card-remaining" class="rounded-2xl bg-emerald-50 border border-emerald-200 p-3.5">
+          <p class="text-xs font-bold uppercase tracking-wide text-emerald-800">Sisa Kuota</p>
+          <p id="stat-remaining" class="mt-1 text-2xl sm:text-3xl font-extrabold text-emerald-950 tabular-nums">1500 <span class="text-sm font-semibold">ml</span></p>
+          <p id="stat-remaining-sub" class="mt-1 text-xs text-emerald-700">Masih aman</p>
+        </div>
+
+        <!-- Total Urin Keluar -->
+        <div class="rounded-2xl bg-amber-50 border border-amber-200 p-3.5">
+          <p class="text-xs font-bold uppercase tracking-wide text-amber-800">Total Urin</p>
+          <p id="stat-output" class="mt-1 text-2xl sm:text-3xl font-extrabold text-amber-950 tabular-nums">0 <span class="text-sm font-semibold">ml</span></p>
+          <p id="stat-output-count" class="mt-1 text-xs text-amber-700">0 catatan urin</p>
+        </div>
+
+        <!-- Keseimbangan Cairan (Balance) -->
+        <div id="card-balance" class="rounded-2xl bg-slate-100 border border-slate-200 p-3.5">
+          <p class="text-xs font-bold uppercase tracking-wide text-slate-700">Selisih (Balance)</p>
+          <p id="stat-balance" class="mt-1 text-2xl sm:text-3xl font-extrabold text-slate-900 tabular-nums">0 <span class="text-sm font-semibold">ml</span></p>
+          <p id="stat-balance-desc" class="mt-1 text-xs text-slate-600">Masuk - Urin</p>
+        </div>
+      </div>
+
+      <!-- Ringkasan Berat Badan Hari Ini vs Kemarin -->
+      <div class="rounded-2xl bg-slate-50 border border-slate-200 p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div class="flex items-center gap-3">
+          <div class="w-10 h-10 rounded-xl bg-indigo-100 text-indigo-800 flex items-center justify-center font-extrabold text-sm shrink-0">
+            BB
+          </div>
+          <div>
+            <p class="text-xs font-bold uppercase tracking-wide text-slate-600">Berat Badan Harian</p>
+            <p id="weight-summary-text" class="text-base sm:text-lg font-extrabold text-slate-900 tabular-nums">
+              Belum dicatat
+            </p>
+          </div>
+        </div>
+        <div class="flex items-center gap-2">
+          <label for="quick-weight-input" class="sr-only">Berat badan (kg)</label>
+          <input
+            id="quick-weight-input"
+            type="number"
+            step="0.1"
+            min="20"
+            max="250"
+            placeholder="cth: 62.5"
+            class="w-28 px-3 py-2.5 rounded-xl bg-white border border-slate-300 text-base font-bold text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500 tabular-nums"
+          />
+          <button
+            id="btn-save-weight"
+            type="button"
+            class="px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 active:scale-95 text-white text-sm font-bold shadow-xs transition"
+          >
+            Simpan BB
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Input Cepat Satu Ketukan (Sangat Praktis di Smartphone) -->
+    <section aria-labelledby="input-cepat-heading" class="bg-white rounded-3xl border border-slate-200 p-4 sm:p-5 shadow-xs space-y-4">
+      <div>
+        <h2 id="input-cepat-heading" class="text-base sm:text-lg font-bold text-slate-900">
+          Input Cepat Sekali Ketuk
+        </h2>
+        <p class="text-xs sm:text-sm text-slate-600">
+          Ketuk tombol ukuran umum di bawah untuk langsung mencatat pada jam sekarang.
+        </p>
+      </div>
+
+      <div class="space-y-2">
+        <p class="text-xs font-extrabold uppercase tracking-wider text-sky-800">Cairan Masuk (Minum / Kuah)</p>
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+          <button
+            type="button"
+            data-quick-type="intake"
+            data-quick-vol="100"
+            data-quick-label="Minum obat / sedikit air"
+            class="quick-add-btn py-3.5 px-3 rounded-2xl bg-sky-50 hover:bg-sky-100 active:scale-95 border-2 border-sky-200 text-sky-950 font-extrabold text-sm sm:text-base flex flex-col items-center justify-center gap-0.5 transition"
+          >
+            <span class="text-lg tabular-nums">+100 ml</span>
+            <span class="text-xs font-semibold text-sky-700">Air / Obat</span>
+          </button>
+          <button
+            type="button"
+            data-quick-type="intake"
+            data-quick-vol="150"
+            data-quick-label="Secangkir kecil / teh"
+            class="quick-add-btn py-3.5 px-3 rounded-2xl bg-sky-50 hover:bg-sky-100 active:scale-95 border-2 border-sky-200 text-sky-950 font-extrabold text-sm sm:text-base flex flex-col items-center justify-center gap-0.5 transition"
+          >
+            <span class="text-lg tabular-nums">+150 ml</span>
+            <span class="text-xs font-semibold text-sky-700">Cangkir Kecil</span>
+          </button>
+          <button
+            type="button"
+            data-quick-type="intake"
+            data-quick-vol="200"
+            data-quick-label="Segelas air / kuah sayur"
+            class="quick-add-btn py-3.5 px-3 rounded-2xl bg-sky-50 hover:bg-sky-100 active:scale-95 border-2 border-sky-200 text-sky-950 font-extrabold text-sm sm:text-base flex flex-col items-center justify-center gap-0.5 transition"
+          >
+            <span class="text-lg tabular-nums">+200 ml</span>
+            <span class="text-xs font-semibold text-sky-700">Gelas / Kuah</span>
+          </button>
+          <button
+            type="button"
+            data-quick-type="intake"
+            data-quick-vol="250"
+            data-quick-label="Gelas besar / susu"
+            class="quick-add-btn py-3.5 px-3 rounded-2xl bg-sky-50 hover:bg-sky-100 active:scale-95 border-2 border-sky-200 text-sky-950 font-extrabold text-sm sm:text-base flex flex-col items-center justify-center gap-0.5 transition"
+          >
+            <span class="text-lg tabular-nums">+250 ml</span>
+            <span class="text-xs font-semibold text-sky-700">Gelas Besar</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="space-y-2 pt-1">
+        <p class="text-xs font-extrabold uppercase tracking-wider text-amber-800">Urin Keluar</p>
+        <div class="grid grid-cols-3 gap-2.5">
+          <button
+            type="button"
+            data-quick-type="output"
+            data-quick-vol="150"
+            data-quick-label="Urin sedikit"
+            class="quick-add-btn py-3.5 px-3 rounded-2xl bg-amber-50 hover:bg-amber-100 active:scale-95 border-2 border-amber-200 text-amber-950 font-extrabold text-sm sm:text-base flex flex-col items-center justify-center gap-0.5 transition"
+          >
+            <span class="text-lg tabular-nums">+150 ml</span>
+            <span class="text-xs font-semibold text-amber-700">Urin Sedikit</span>
+          </button>
+          <button
+            type="button"
+            data-quick-type="output"
+            data-quick-vol="250"
+            data-quick-label="Urin sedang"
+            class="quick-add-btn py-3.5 px-3 rounded-2xl bg-amber-50 hover:bg-amber-100 active:scale-95 border-2 border-amber-200 text-amber-950 font-extrabold text-sm sm:text-base flex flex-col items-center justify-center gap-0.5 transition"
+          >
+            <span class="text-lg tabular-nums">+250 ml</span>
+            <span class="text-xs font-semibold text-amber-700">Urin Sedang</span>
+          </button>
+          <button
+            type="button"
+            data-quick-type="output"
+            data-quick-vol="350"
+            data-quick-label="Urin banyak"
+            class="quick-add-btn py-3.5 px-3 rounded-2xl bg-amber-50 hover:bg-amber-100 active:scale-95 border-2 border-amber-200 text-amber-950 font-extrabold text-sm sm:text-base flex flex-col items-center justify-center gap-0.5 transition"
+          >
+            <span class="text-lg tabular-nums">+350 ml</span>
+            <span class="text-xs font-semibold text-amber-700">Urin Banyak</span>
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Formulir Pencatatan Detail (Cairan Masuk & Urin Keluar) -->
+    <section aria-labelledby="form-detail-heading" class="bg-white rounded-3xl border border-slate-200 p-4 sm:p-5 shadow-xs space-y-4">
+      <div class="flex items-center justify-between gap-2">
+        <div>
+          <h2 id="form-detail-heading" class="text-base sm:text-lg font-bold text-slate-900">
+            Catat Detail Manual
+          </h2>
+          <p class="text-xs sm:text-sm text-slate-600">
+            Catat jenis minuman/kuah, warna urin, jam, atau keluhan gejala.
+          </p>
+        </div>
+      </div>
+
+      <!-- Pilihan Tab Jenis Catatan -->
+      <div class="grid grid-cols-2 gap-2.5 bg-slate-100 p-1.5 rounded-2xl" role="tablist" aria-label="Jenis catatan cairan">
+        <button
+          id="tab-intake"
+          type="button"
+          role="tab"
+          aria-selected="true"
+          class="py-3 px-4 rounded-xl font-extrabold text-sm sm:text-base bg-sky-600 text-white shadow-xs transition"
+        >
+          Cairan Masuk
+        </button>
+        <button
+          id="tab-output"
+          type="button"
+          role="tab"
+          aria-selected="false"
+          class="py-3 px-4 rounded-xl font-extrabold text-sm sm:text-base text-slate-700 hover:bg-white/70 transition"
+        >
+          Urin Keluar
+        </button>
+      </div>
+
+      <!-- Form Cairan Masuk -->
+      <form id="form-intake" class="space-y-3.5">
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div>
+            <label for="intake-type" class="block text-sm font-bold text-slate-800 mb-1">Jenis Cairan</label>
+            <select
+              id="intake-type"
+              class="w-full px-3.5 py-3 rounded-xl bg-slate-50 border border-slate-300 text-base font-semibold text-slate-900 focus:outline-none focus:ring-2 focus:ring-sky-500"
+            >
+              <option value="Air putih">Air putih</option>
+              <option value="Kuah sayur / sup">Kuah sayur / sup</option>
+              <option value="Teh / kopi">Teh / kopi</option>
+              <option value="Susu / jus / buah berair">Susu / jus / buah berair</option>
+              <option value="Air minum obat">Air minum obat</option>
+              <option value="Cairan lainnya">Cairan lainnya</option>
+            </select>
+          </div>
+
+          <div>
+            <label for="intake-volume" class="block text-sm font-bold text-slate-800 mb-1">Volume (ml)</label>
+            <input
+              id="intake-volume"
+              type="number"
+              min="1"
+              max="5000"
+              step="10"
+              required
+              placeholder="cth: 200"
+              class="w-full px-3.5 py-3 rounded-xl bg-slate-50 border border-slate-300 text-base font-bold text-slate-900 focus:outline-none focus:ring-2 focus:ring-sky-500 tabular-nums"
+            />
+          </div>
+
+          <div>
+            <label for="intake-time" class="block text-sm font-bold text-slate-800 mb-1">Jam</label>
+            <input
+              id="intake-time"
+              type="time"
+              required
+              class="w-full px-3.5 py-3 rounded-xl bg-slate-50 border border-slate-300 text-base font-bold text-slate-900 focus:outline-none focus:ring-2 focus:ring-sky-500 tabular-nums"
+            />
+          </div>
+        </div>
+
+        <div>
+          <label for="intake-note" class="block text-sm font-bold text-slate-800 mb-1">Catatan (opsional)</label>
+          <input
+            id="intake-note"
+            type="text"
+            maxlength="140"
+            placeholder="cth: makan siang kuah bening, minum obat pagi"
+            class="w-full px-3.5 py-3 rounded-xl bg-slate-50 border border-slate-300 text-base text-slate-900 focus:outline-none focus:ring-2 focus:ring-sky-500"
+          />
+        </div>
+
+        <button
+          type="submit"
+          class="w-full py-3.5 px-5 rounded-2xl bg-sky-600 hover:bg-sky-700 active:scale-[0.99] text-white font-extrabold text-base shadow-sm transition"
+        >
+          Simpan Cairan Masuk
+        </button>
+      </form>
+
+      <!-- Form Urin Keluar -->
+      <form id="form-output" class="space-y-3.5 hidden">
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div>
+            <label for="output-volume" class="block text-sm font-bold text-slate-800 mb-1">Volume Urin (ml)</label>
+            <input
+              id="output-volume"
+              type="number"
+              min="1"
+              max="5000"
+              step="10"
+              required
+              placeholder="cth: 250"
+              class="w-full px-3.5 py-3 rounded-xl bg-slate-50 border border-slate-300 text-base font-bold text-slate-900 focus:outline-none focus:ring-2 focus:ring-amber-500 tabular-nums"
+            />
+          </div>
+
+          <div>
+            <label for="output-color" class="block text-sm font-bold text-slate-800 mb-1">Warna Urin</label>
+            <select
+              id="output-color"
+              class="w-full px-3.5 py-3 rounded-xl bg-slate-50 border border-slate-300 text-base font-semibold text-slate-900 focus:outline-none focus:ring-2 focus:ring-amber-500"
+            >
+              <option value="Kuning jernih">Kuning jernih</option>
+              <option value="Kuning muda">Kuning muda</option>
+              <option value="Kuning pekat">Kuning pekat</option>
+              <option value="Keruh / kemerahan">Keruh / kemerahan</option>
+            </select>
+          </div>
+
+          <div>
+            <label for="output-time" class="block text-sm font-bold text-slate-800 mb-1">Jam</label>
+            <input
+              id="output-time"
+              type="time"
+              required
+              class="w-full px-3.5 py-3 rounded-xl bg-slate-50 border border-slate-300 text-base font-bold text-slate-900 focus:outline-none focus:ring-2 focus:ring-amber-500 tabular-nums"
+            />
+          </div>
+        </div>
+
+        <div>
+          <label for="output-note" class="block text-sm font-bold text-slate-800 mb-1">Catatan / Keluhan (opsional)</label>
+          <input
+            id="output-note"
+            type="text"
+            maxlength="140"
+            placeholder="cth: setelah obat pelancar kencing (diuretik), kaki terasa ringan"
+            class="w-full px-3.5 py-3 rounded-xl bg-slate-50 border border-slate-300 text-base text-slate-900 focus:outline-none focus:ring-2 focus:ring-amber-500"
+          />
+        </div>
+
+        <button
+          type="submit"
+          class="w-full py-3.5 px-5 rounded-2xl bg-amber-600 hover:bg-amber-700 active:scale-[0.99] text-white font-extrabold text-base shadow-sm transition"
+        >
+          Simpan Urin Keluar
+        </button>
+      </form>
+    </section>
+
+    <!-- Riwayat Log Harian dengan Filter & Tombol Hapus -->
+    <section aria-labelledby="riwayat-heading" class="bg-white rounded-3xl border border-slate-200 p-4 sm:p-5 shadow-xs space-y-4">
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div>
+          <h2 id="riwayat-heading" class="text-base sm:text-lg font-bold text-slate-900">
+            Riwayat Catatan Harian
+          </h2>
+          <p class="text-xs sm:text-sm text-slate-600">
+            Urutan terbaru di atas. Anda bisa menyaring atau menghapus catatan yang keliru.
+          </p>
+        </div>
+
+        <!-- Tombol Filter Jenis -->
+        <div class="flex items-center gap-1.5 bg-slate-100 p-1 rounded-2xl self-start sm:self-auto" role="group" aria-label="Filter riwayat">
+          <button
+            type="button"
+            data-filter="all"
+            class="filter-btn px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold bg-slate-900 text-white transition"
+          >
+            Semua
+          </button>
+          <button
+            type="button"
+            data-filter="intake"
+            class="filter-btn px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold text-slate-700 hover:bg-white transition"
+          >
+            Masuk
+          </button>
+          <button
+            type="button"
+            data-filter="output"
+            class="filter-btn px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold text-slate-700 hover:bg-white transition"
+          >
+            Urin
+          </button>
+        </div>
+      </div>
+
+      <!-- Daftar Log -->
+      <div id="log-list" class="space-y-2.5"></div>
+    </section>
+
+    <!-- Ekspor & Salin Laporan untuk Kontrol Dokter -->
+    <section aria-labelledby="ekspor-heading" class="bg-white rounded-3xl border border-slate-200 p-4 sm:p-5 shadow-xs space-y-4">
+      <div>
+        <h2 id="ekspor-heading" class="text-base sm:text-lg font-bold text-slate-900">
+          Ringkasan &amp; Ekspor untuk Kontrol Dokter
+        </h2>
+        <p class="text-xs sm:text-sm text-slate-600">
+          Salin ringkasan teks ke WhatsApp/Catatan atau unduh file CSV untuk dibawa saat pemeriksaan.
+        </p>
+      </div>
+
+      <div class="flex flex-wrap gap-2.5">
+        <button
+          id="btn-copy-summary"
+          type="button"
+          class="flex-1 min-w-[150px] py-3 px-4 rounded-2xl bg-slate-900 hover:bg-slate-800 active:scale-95 text-white font-bold text-sm sm:text-base transition"
+        >
+          Salin Ringkasan Teks
+        </button>
+        <button
+          id="btn-download-csv"
+          type="button"
+          class="flex-1 min-w-[150px] py-3 px-4 rounded-2xl bg-emerald-700 hover:bg-emerald-800 active:scale-95 text-white font-bold text-sm sm:text-base transition"
+        >
+          Unduh CSV Harian
+        </button>
+        <button
+          id="btn-download-all-csv"
+          type="button"
+          class="w-full sm:w-auto py-3 px-4 rounded-2xl bg-slate-100 hover:bg-slate-200 active:scale-95 text-slate-800 border border-slate-300 font-bold text-sm sm:text-base transition"
+        >
+          Unduh Semua Riwayat (CSV)
+        </button>
+      </div>
+
+      <div>
+        <label for="summary-preview" class="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1.5">
+          Pratinjau Ringkasan Teks
+        </label>
+        <textarea
+          id="summary-preview"
+          rows="7"
+          readonly
+          class="w-full p-3.5 rounded-2xl bg-slate-50 border border-slate-200 text-xs sm:text-sm text-slate-800 leading-relaxed focus:outline-none"
+        ></textarea>
+      </div>
+
+      <!-- Catatan Edukasi Singkat -->
+      <div class="rounded-2xl bg-slate-50 border border-slate-200 p-3.5 text-xs sm:text-sm text-slate-600 leading-relaxed">
+        <strong class="text-slate-800">Catatan:</strong> Batas cairan dan target harian berbeda untuk tiap pasien. Selalu ikuti anjuran dokter yang merawat Anda, dan segera hubungi tenaga medis bila muncul sesak napas memberat, bengkak meningkat, atau kenaikan berat badan mendadak.
+      </div>
+    </section>
+  </main>
+
+  <!-- Modal Pengaturan Batas Target Minum & Berat Badan -->
+  <div id="target-modal" class="fixed inset-0 z-40 hidden items-center justify-center bg-slate-950/50 p-4" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+    <div class="bg-white rounded-3xl max-w-md w-full p-5 sm:p-6 shadow-xl border border-slate-200 space-y-4">
+      <div class="flex items-center justify-between">
+        <h2 id="modal-title" class="text-lg font-extrabold text-slate-900">Pengaturan Target &amp; Berat Badan</h2>
+        <button
+          id="btn-close-target-modal"
+          type="button"
+          class="w-10 h-10 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold flex items-center justify-center"
+          aria-label="Tutup pengaturan"
+        >
+          &times;
+        </button>
+      </div>
+
+      <div class="space-y-3.5">
+        <div>
+          <label for="modal-target-ml" class="block text-sm font-bold text-slate-800 mb-1">
+            Batas Target Cairan Masuk Harian (ml)
+          </label>
+          <input
+            id="modal-target-ml"
+            type="number"
+            min="300"
+            max="6000"
+            step="50"
+            class="w-full px-3.5 py-3 rounded-xl bg-slate-50 border border-slate-300 text-base font-bold text-slate-900 focus:outline-none focus:ring-2 focus:ring-sky-500 tabular-nums"
+          />
+          <div class="flex flex-wrap gap-2 mt-2">
+            <button type="button" data-preset-target="1000" class="preset-target-btn px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-sky-100 text-slate-800 text-xs font-bold">1000 ml</button>
+            <button type="button" data-preset-target="1500" class="preset-target-btn px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-sky-100 text-slate-800 text-xs font-bold">1500 ml</button>
+            <button type="button" data-preset-target="1800" class="preset-target-btn px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-sky-100 text-slate-800 text-xs font-bold">1800 ml</button>
+            <button type="button" data-preset-target="2000" class="preset-target-btn px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-sky-100 text-slate-800 text-xs font-bold">2000 ml</button>
+          </div>
+        </div>
+
+        <div>
+          <label for="modal-weight-kg" class="block text-sm font-bold text-slate-800 mb-1">
+            Berat Badan Tanggal Terpilih (kg)
+          </label>
+          <input
+            id="modal-weight-kg"
+            type="number"
+            min="20"
+            max="250"
+            step="0.1"
+            placeholder="cth: 62.0"
+            class="w-full px-3.5 py-3 rounded-xl bg-slate-50 border border-slate-300 text-base font-bold text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500 tabular-nums"
+          />
+        </div>
+      </div>
+
+      <div class="flex items-center justify-end gap-2.5 pt-2">
+        <button
+          id="btn-cancel-target"
+          type="button"
+          class="px-4 py-3 rounded-2xl bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold text-sm"
+        >
+          Batal
+        </button>
+        <button
+          id="btn-save-settings"
+          type="button"
+          class="px-5 py-3 rounded-2xl bg-sky-600 hover:bg-sky-700 text-white font-extrabold text-sm shadow-xs"
+        >
+          Simpan Pengaturan
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal Konfirmasi Hapus Catatan (Pengganti confirm()) -->
+  <div id="delete-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-950/50 p-4" role="dialog" aria-modal="true" aria-labelledby="delete-modal-title">
+    <div class="bg-white rounded-3xl max-w-sm w-full p-5 shadow-xl border border-slate-200 space-y-4">
+      <h2 id="delete-modal-title" class="text-lg font-extrabold text-slate-900">Hapus Catatan Ini?</h2>
+      <p id="delete-modal-desc" class="text-sm text-slate-600">
+        Catatan yang dihapus tidak dapat dikembalikan.
+      </p>
+      <div class="flex justify-end gap-2.5">
+        <button
+          id="btn-cancel-delete"
+          type="button"
+          class="px-4 py-2.5 rounded-2xl bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold text-sm"
+        >
+          Batal
+        </button>
+        <button
+          id="btn-confirm-delete"
+          type="button"
+          class="px-4 py-2.5 rounded-2xl bg-rose-600 hover:bg-rose-700 text-white font-extrabold text-sm"
+        >
+          Ya, Hapus
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    /**
+     * Kunci penyimpanan lokal di browser (localStorage).
+     * Seluruh data tersimpan langsung di perangkat pengguna.
+     */
+    const STORAGE_KEY = 'pelacak_cairan_jantung_v1';
+
+    /**
+     * Mengambil tanggal lokal dalam format YYYY-MM-DD tanpa pergeseran zona waktu UTC.
+     */
+    function getLocalDateString(dateObj = new Date()) {
+      const year = dateObj.getFullYear();
+      const month = String(dateObj.getMonth() + 1).padStart(2, '0');
+      const day = String(dateObj.getDate()).padStart(2, '0');
+      return `${year}-${month}-${day}`;
+    }
+
+    /**
+     * Mengambil waktu lokal saat ini dalam format HH:MM.
+     */
+    function getCurrentTimeString() {
+      const now = new Date();
+      const hours = String(now.getHours()).padStart(2, '0');
+      const minutes = String(now.getMinutes()).padStart(2, '0');
+      return `${hours}:${minutes}`;
+    }
+
+    /**
+     * Mengubah tanggal YYYY-MM-DD menjadi label Bahasa Indonesia yang mudah dibaca.
+     */
+    function formatIndonesianDate(dateStr) {
+      if (!dateStr) return '-';
+      const parts = dateStr.split('-').map(Number);
+      if (parts.length !== 3) return dateStr;
+      const dt = new Date(parts[0], parts[1] - 1, parts[2]);
+      return dt.toLocaleDateString('id-ID', {
+        weekday: 'short',
+        day: 'numeric',
+        month: 'short',
+        year: 'numeric'
+      });
+    }
+
+    /**
+     * Menggeser string tanggal YYYY-MM-DD sebanyak `deltaDays` hari.
+     */
+    function shiftDateString(dateStr, deltaDays) {
+      const parts = dateStr.split('-').map(Number);
+      const dt = new Date(parts[0], parts[1] - 1, parts[2] + deltaDays);
+      return getLocalDateString(dt);
+    }
+
+    /**
+     * Escape karakter HTML agar aman saat ditampilkan ke DOM.
+     */
+    function escapeHtml(text) {
+      const div = document.createElement('div');
+      div.textContent = text == null ? '' : String(text);
+      return div.innerHTML;
+    }
+
+    /**
+     * Menampilkan notifikasi toast ramah pengguna (tanpa alert()).
+     */
+    function showToast(message, variant = 'info') {
+      const container = document.getElementById('toast-container');
+      const styleMap = {
+        info: 'bg-slate-900 text-white border-slate-700',
+        success: 'bg-emerald-800 text-white border-emerald-700',
+        warning: 'bg-amber-700 text-white border-amber-600',
+        danger: 'bg-rose-700 text-white border-rose-600'
+      };
+      const toast = document.createElement('div');
+      toast.className = `px-4 py-3 rounded-2xl border shadow-lg text-sm font-bold text-center ${styleMap[variant] || styleMap.info}`;
+      toast.textContent = message;
+      container.appendChild(toast);
+
+      setTimeout(() => {
+        toast.classList.add('opacity-0', 'transition-opacity', 'duration-300');
+        setTimeout(() => toast.remove(), 300);
+      }, 2400);
+    }
+
+    /**
+     * Struktur bawaan aplikasi jika belum ada data tersimpan.
+     */
+    function getDefaultState() {
+      return {
+        targetIntakeMl: 1500,
+        entries: [], // { id, date, time, type: 'intake'|'output', category, color, volumeMl, note, createdAt }
+        weights: {}  // { 'YYYY-MM-DD': number }
+      };
+    }
+
+    /**
+     * Memuat state dari localStorage dengan penanganan error yang aman.
+     */
+    function loadState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (!raw) return getDefaultState();
+        const parsed = JSON.parse(raw);
+        const fallback = getDefaultState();
+        return {
+          targetIntakeMl: Number(parsed.targetIntakeMl) > 0 ? Number(parsed.targetIntakeMl) : fallback.targetIntakeMl,
+          entries: Array.isArray(parsed.entries) ? parsed.entries : [],
+          weights: parsed.weights && typeof parsed.weights === 'object' ? parsed.weights : {}
+        };
+      } catch (err) {
+        console.error('Gagal membaca localStorage:', err);
+        return getDefaultState();
+      }
+    }
+
+    /**
+     * Menyimpan state ke localStorage dengan penanganan error.
+     */
+    function saveState() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      } catch (err) {
+        console.error('Gagal menyimpan ke localStorage:', err);
+        showToast('Penyimpanan penuh atau diblokir browser.', 'danger');
+      }
+    }
+
+    // State runtime aplikasi
+    let state = loadState();
+    let selectedDate = getLocalDateString();
+    let activeFilter = 'all';
+    let pendingDeleteId = null;
+
+    /**
+     * Mengisi ulang input jam default ke waktu sekarang jika kosong.
+     */
+    function resetDefaultTimes() {
+      const nowTime = getCurrentTimeString();
+      const intakeTimeEl = document.getElementById('intake-time');
+      const outputTimeEl = document.getElementById('output-time');
+      if (!intakeTimeEl.value) intakeTimeEl.value = nowTime;
+      if (!outputTimeEl.value) outputTimeEl.value = nowTime;
+    }
+
+    /**
+     * Menambah entri cairan masuk atau urin keluar.
+     */
+    function addEntry({ date = selectedDate, time = getCurrentTimeString(), type, category = '', color = '', volumeMl, note = '' }) {
+      const cleanVol = Math.round(Number(volumeMl));
+      if (!cleanVol || cleanVol <= 0 || cleanVol > 10000) {
+        showToast('Masukkan volume cairan yang valid (1–10.000 ml).', 'warning');
+        return false;
+      }
+
+      const newEntry = {
+        id: `entry_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+        date,
+        time: time || getCurrentTimeString(),
+        type,
+        category: type === 'intake' ? (category || 'Air putih') : '',
+        color: type === 'output' ? (color || 'Kuning jernih') : '',
+        volumeMl: cleanVol,
+        note: (note || '').trim(),
+        createdAt: Date.now()
+      };
+
+      state.entries.push(newEntry);
+      saveState();
+      renderAll();
+
+      const label = type === 'intake' ? `Masuk +${cleanVol} ml` : `Urin +${cleanVol} ml`;
+      showToast(`${label} berhasil dicatat.`, 'success');
+      return true;
+    }
+
+    /**
+     * Menyimpan berat badan (kg) untuk tanggal terpilih.
+     */
+    function saveWeightForDate(dateStr, weightVal) {
+      const num = parseFloat(weightVal);
+      if (isNaN(num) || num < 20 || num > 250) {
+        showToast('Masukkan berat badan valid antara 20–250 kg.', 'warning');
+        return false;
+      }
+      const rounded = Math.round(num * 10) / 10;
+      state.weights[dateStr] = rounded;
+      saveState();
+      renderAll();
+      showToast(`Berat badan ${rounded.toFixed(1)} kg disimpan.`, 'success');
+      return true;
+    }
+
+    /**
+     * Mencari berat badan terakhir sebelum `dateStr` untuk mendeteksi kenaikan mendadak.
+     */
+    function getPreviousWeight(dateStr) {
+      const sortedDates = Object.keys(state.weights)
+        .filter((d) => d < dateStr && typeof state.weights[d] === 'number')
+        .sort()
+        .reverse();
+      if (sortedDates.length === 0) return null;
+      return {
+        date: sortedDates[0],
+        weight: state.weights[sortedDates[0]]
+      };
+    }
+
+    /**
+     * Menghitung ringkasan harian untuk tanggal tertentu.
+     */
+    function computeDailySummary(dateStr) {
+      const dayEntries = state.entries.filter((e) => e.date === dateStr);
+      const intakeEntries = dayEntries.filter((e) => e.type === 'intake');
+      const outputEntries = dayEntries.filter((e) => e.type === 'output');
+
+      const totalIntake = intakeEntries.reduce((sum, e) => sum + Number(e.volumeMl || 0), 0);
+      const totalOutput = outputEntries.reduce((sum, e) => sum + Number(e.volumeMl || 0), 0);
+      const target = Number(state.targetIntakeMl || 1500);
+      const remaining = target - totalIntake;
+      const balance = totalIntake - totalOutput;
+      const percentUsed = target > 0 ? Math.round((totalIntake / target) * 100) : 0;
+
+      const currentWeight = typeof state.weights[dateStr] === 'number' ? state.weights[dateStr] : null;
+      const prevWeightObj = getPreviousWeight(dateStr);
+      const weightDiff = currentWeight !== null && prevWeightObj
+        ? Math.round((currentWeight - prevWeightObj.weight) * 10) / 10
+        : null;
+
+      return {
+        dayEntries,
+        intakeEntries,
+        outputEntries,
+        totalIntake,
+        totalOutput,
+        target,
+        remaining,
+        balance,
+        percentUsed,
+        currentWeight,
+        prevWeightObj,
+        weightDiff
+      };
+    }
+
+    /**
+     * Merender peringatan otomatis jika mendekati/melewati batas minum atau BB naik mendadak.
+     */
+    function renderAlerts(summary) {
+      const container = document.getElementById('alerts-section');
+      const alerts = [];
+
+      // Peringatan batas cairan masuk
+      if (summary.totalIntake > summary.target) {
+        const overBy = summary.totalIntake - summary.target;
+        alerts.push({
+          level: 'danger',
+          title: 'Batas target minum harian terlewati',
+          desc: `Cairan masuk sudah melebihi target sebesar ${overBy} ml (${summary.totalIntake} ml dari ${summary.target} ml). Perhatikan keluhan sesak atau bengkak dan ikuti anjuran dokter.`
+        });
+      } else if (summary.percentUsed >= 85) {
+        alerts.push({
+          level: 'warning',
+          title: 'Mendekati batas target minum harian',
+          desc: `Sudah terpakai ${summary.percentUsed}% (${summary.totalIntake} ml dari ${summary.target} ml). Sisa kuota hari ini ${summary.remaining} ml.`
+        });
+      }
+
+      // Peringatan kenaikan berat badan mendadak (>= 1.0 kg dibanding pencatatan sebelumnya)
+      if (summary.weightDiff !== null && summary.weightDiff >= 1.0) {
+        alerts.push({
+          level: 'danger',
+          title: `Kenaikan berat badan +${summary.weightDiff.toFixed(1)} kg terdeteksi`,
+          desc: `Berat badan hari ini (${summary.currentWeight.toFixed(1)} kg) naik ${summary.weightDiff.toFixed(1)} kg dibanding catatan sebelumnya (${summary.prevWeightObj.weight.toFixed(1)} kg pada ${formatIndonesianDate(summary.prevWeightObj.date)}). Pertimbangkan untuk segera berkonsultasi ke dokter.`
+        });
+      } else if (summary.weightDiff !== null && summary.weightDiff >= 0.5) {
+        alerts.push({
+          level: 'warning',
+          title: `Berat badan naik +${summary.weightDiff.toFixed(1)} kg`,
+          desc: `Dibanding ${formatIndonesianDate(summary.prevWeightObj.date)} (${summary.prevWeightObj.weight.toFixed(1)} kg). Pantau terus setiap pagi setelah buang air kecil.`
+        });
+      }
+
+      const colorClasses = {
+        danger: 'bg-rose-50 border-rose-300 text-rose-950',
+        warning: 'bg-amber-50 border-amber-300 text-amber-950'
+      };
+
+      const badgeClasses = {
+        danger: 'bg-rose-600 text-white',
+        warning: 'bg-amber-600 text-white'
+      };
+
+      container.innerHTML = alerts.map((a) => `
+        <div class="rounded-2xl border-2 p-4 ${colorClasses[a.level]}" role="alert">
+          <div class="flex items-start gap-3">
+            <span class="px-2.5 py-1 rounded-xl text-xs font-extrabold uppercase shrink-0 ${badgeClasses[a.level]}">
+              ${a.level === 'danger' ? 'Perhatian' : 'Pengingat'}
+            </span>
+            <div>
+              <p class="font-extrabold text-sm sm:text-base">${escapeHtml(a.title)}</p>
+              <p class="text-xs sm:text-sm mt-0.5 leading-relaxed">${escapeHtml(a.desc)}</p>
+            </div>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    /**
+     * Merender kartu ringkasan dan bar progres kuota minum.
+     */
+    function renderSummary(summary) {
+      document.getElementById('selected-date').value = selectedDate;
+      document.getElementById('display-date-label').textContent = formatIndonesianDate(selectedDate);
+      document.getElementById('display-target-label').textContent = `${summary.target} ml`;
+
+      document.getElementById('stat-intake').innerHTML = `${summary.totalIntake} <span class="text-sm font-semibold">ml</span>`;
+      document.getElementById('stat-intake-count').textContent = `${summary.intakeEntries.length} catatan masuk`;
+
+      document.getElementById('stat-output').innerHTML = `${summary.totalOutput} <span class="text-sm font-semibold">ml</span>`;
+      document.getElementById('stat-output-count').textContent = `${summary.outputEntries.length} catatan urin`;
+
+      // Sisa kuota atau kelebihan
+      const remainingEl = document.getElementById('stat-remaining');
+      const remainingSubEl = document.getElementById('stat-remaining-sub');
+      const cardRemainingEl = document.getElementById('card-remaining');
+
+      if (summary.remaining >= 0) {
+        remainingEl.innerHTML = `${summary.remaining} <span class="text-sm font-semibold">ml</span>`;
+        remainingSubEl.textContent = summary.remaining === 0 ? 'Kuota pas tercapai' : 'Masih tersedia';
+        cardRemainingEl.className = 'rounded-2xl bg-emerald-50 border border-emerald-200 p-3.5';
+        remainingEl.className = 'mt-1 text-2xl sm:text-3xl font-extrabold text-emerald-950 tabular-nums';
+        remainingSubEl.className = 'mt-1 text-xs text-emerald-700';
+      } else {
+        const kelebihan = Math.abs(summary.remaining);
+        remainingEl.innerHTML = `+${kelebihan} <span class="text-sm font-semibold">ml</span>`;
+        remainingSubEl.textContent = 'Melewati batas target';
+        cardRemainingEl.className = 'rounded-2xl bg-rose-50 border border-rose-200 p-3.5';
+        remainingEl.className = 'mt-1 text-2xl sm:text-3xl font-extrabold text-rose-950 tabular-nums';
+        remainingSubEl.className = 'mt-1 text-xs text-rose-700 font-semibold';
+      }
+
+      // Keseimbangan cairan (Masuk - Urin)
+      const balanceEl = document.getElementById('stat-balance');
+      const balanceDescEl = document.getElementById('stat-balance-desc');
+      const sign = summary.balance > 0 ? '+' : '';
+      balanceEl.innerHTML = `${sign}${summary.balance} <span class="text-sm font-semibold">ml</span>`;
+      balanceDescEl.textContent = summary.balance > 0
+        ? 'Masuk lebih banyak dari urin'
+        : summary.balance < 0
+          ? 'Urin lebih banyak dari masuk'
+          : 'Seimbang (0 ml)';
+
+      // Bar progres kuota
+      const clampedPercent = Math.min(100, Math.max(0, summary.percentUsed));
+      const fillEl = document.getElementById('quota-progress-fill');
+      const wrapEl = document.getElementById('quota-progress-bar-wrap');
+      const quotaStatusEl = document.getElementById('quota-status-text');
+      const quotaPercentEl = document.getElementById('quota-percent-text');
+
+      fillEl.style.width = `${clampedPercent}%`;
+      wrapEl.setAttribute('aria-valuenow', String(clampedPercent));
+      quotaPercentEl.textContent = `${summary.percentUsed}%`;
+
+      if (summary.totalIntake > summary.target) {
+        fillEl.className = 'progress-fill h-full bg-rose-600 rounded-full';
+        quotaPercentEl.className = 'tabular-nums text-rose-700';
+        quotaStatusEl.textContent = `Melewati target ${Math.abs(summary.remaining)} ml`;
+      } else if (summary.percentUsed >= 85) {
+        fillEl.className = 'progress-fill h-full bg-amber-500 rounded-full';
+        quotaPercentEl.className = 'tabular-nums text-amber-700';
+        quotaStatusEl.textContent = `Sisa kuota minum: ${summary.remaining} ml`;
+      } else {
+        fillEl.className = 'progress-fill h-full bg-sky-600 rounded-full';
+        quotaPercentEl.className = 'tabular-nums text-sky-700';
+        quotaStatusEl.textContent = `Sisa kuota minum: ${summary.remaining} ml`;
+      }
+
+      // Ringkasan Berat Badan
+      const weightSummaryEl = document.getElementById('weight-summary-text');
+      const quickWeightInput = document.getElementById('quick-weight-input');
+      if (summary.currentWeight !== null) {
+        let diffText = '';
+        if (summary.weightDiff !== null) {
+          const dSign = summary.weightDiff > 0 ? '+' : '';
+          diffText = ` (${dSign}${summary.weightDiff.toFixed(1)} kg vs ${formatIndonesianDate(summary.prevWeightObj.date)})`;
+        }
+        weightSummaryEl.textContent = `${summary.currentWeight.toFixed(1)} kg${diffText}`;
+        if (document.activeElement !== quickWeightInput) {
+          quickWeightInput.value = summary.currentWeight.toFixed(1);
+        }
+      } else {
+        weightSummaryEl.textContent = 'Belum dicatat untuk tanggal ini';
+        if (document.activeElement !== quickWeightInput) {
+          quickWeightInput.value = '';
+        }
+      }
+    }
+
+    /**
+     * Merender daftar riwayat log harian sesuai filter yang dipilih.
+     */
+    function renderLogList(summary) {
+      const listEl = document.getElementById('log-list');
+      const filtered = summary.dayEntries
+        .filter((e) => activeFilter === 'all' || e.type === activeFilter)
+        .sort((a, b) => {
+          if (b.time !== a.time) return b.time.localeCompare(a.time);
+          return (b.createdAt || 0) - (a.createdAt || 0);
+        });
+
+      if (filtered.length === 0) {
+        listEl.innerHTML = `
+          <div class="rounded-2xl bg-slate-50 border border-dashed border-slate-300 p-6 text-center space-y-1">
+            <p class="font-bold text-slate-700 text-sm sm:text-base">Belum ada catatan pada tampilan ini</p>
+            <p class="text-xs sm:text-sm text-slate-500">Gunakan tombol input cepat atau formulir di atas untuk mulai mencatat.</p>
+          </div>
+        `;
+        return;
+      }
+
+      listEl.innerHTML = filtered.map((entry) => {
+        const isIntake = entry.type === 'intake';
+        const badgeClass = isIntake
+          ? 'bg-sky-100 text-sky-900 border-sky-200'
+          : 'bg-amber-100 text-amber-900 border-amber-200';
+        const typeLabel = isIntake ? 'MASUK' : 'URIN';
+        const mainTitle = isIntake
+          ? (entry.category || 'Cairan masuk')
+          : `Urin (${entry.color || 'Kuning jernih'})`;
+        const volColor = isIntake ? 'text-sky-800' : 'text-amber-800';
+
+        return `
+          <div class="rounded-2xl border border-slate-200 bg-slate-50/70 p-3.5 flex items-center justify-between gap-3">
+            <div class="min-w-0 flex-1">
+              <div class="flex flex-wrap items-center gap-2">
+                <span class="px-2.5 py-0.5 rounded-lg text-xs font-extrabold border ${badgeClass}">${typeLabel}</span>
+                <span class="text-sm font-extrabold text-slate-900 tabular-nums">${escapeHtml(entry.time)}</span>
+                <span class="text-sm font-bold text-slate-800 truncate">${escapeHtml(mainTitle)}</span>
+              </div>
+              ${entry.note ? `<p class="text-xs sm:text-sm text-slate-600 mt-1 break-words">${escapeHtml(entry.note)}</p>` : ''}
+            </div>
+
+            <div class="flex items-center gap-2.5 shrink-0">
+              <span class="text-base sm:text-lg font-extrabold tabular-nums ${volColor}">
+                ${isIntake ? '+' : '-'}${Number(entry.volumeMl)} ml
+              </span>
+              <button
+                type="button"
+                data-delete-id="${escapeHtml(entry.id)}"
+                class="delete-entry-btn px-3 py-2 rounded-xl bg-white hover:bg-rose-50 text-rose-700 border border-slate-300 hover:border-rose-300 text-xs font-extrabold active:scale-95 transition"
+                aria-label="Hapus catatan jam ${escapeHtml(entry.time)}"
+              >
+                Hapus
+              </button>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    /**
+     * Menyusun ringkasan teks terstruktur untuk disalin atau dikirim ke dokter.
+     */
+    function buildTextSummary(summary) {
+      const bbLine = summary.currentWeight !== null
+        ? `${summary.currentWeight.toFixed(1)} kg${summary.weightDiff !== null ? ` (${summary.weightDiff >= 0 ? '+' : ''}${summary.weightDiff.toFixed(1)} kg vs catatan sebelumnya)` : ''}`
+        : 'Belum dicatat';
+
+      const lines = [
+        `RINGKASAN CAIRAN & BB PASIEN JANTUNG`,
+        `Tanggal: ${formatIndonesianDate(selectedDate)} (${selectedDate})`,
+        `----------------------------------------`,
+        `Target Cairan Masuk: ${summary.target} ml`,
+        `Total Cairan Masuk : ${summary.totalIntake} ml (${summary.remaining >= 0 ? `Sisa ${summary.remaining} ml` : `Lebih ${Math.abs(summary.remaining)} ml`})`,
+        `Total Urin Keluar  : ${summary.totalOutput} ml`,
+        `Keseimbangan       : ${summary.balance > 0 ? '+' : ''}${summary.balance} ml (Masuk - Urin)`,
+        `Berat Badan        : ${bbLine}`,
+        `----------------------------------------`,
+        `Rincian Catatan (${summary.dayEntries.length} item):`
+      ];
+
+      if (summary.dayEntries.length === 0) {
+        lines.push(`- Tidak ada catatan pada tanggal ini.`);
+      } else {
+        const ordered = [...summary.dayEntries].sort((a, b) => a.time.localeCompare(b.time));
+        ordered.forEach((e) => {
+          const jenis = e.type === 'intake' ? `Masuk - ${e.category || 'Cairan'}` : `Urin (${e.color || '-'})`;
+          const notePart = e.note ? ` | Catatan: ${e.note}` : '';
+          lines.push(`- ${e.time} | ${jenis}: ${e.volumeMl} ml${notePart}`);
+        });
+      }
+
+      return lines.join('\n');
+    }
+
+    /**
+     * Merender pratinjau ringkasan teks.
+     */
+    function renderSummaryPreview(summary) {
+      document.getElementById('summary-preview').value = buildTextSummary(summary);
+    }
+
+    /**
+     * Mengubah array entri menjadi format CSV yang aman (termasuk tanda kutip ganda).
+     */
+    function entriesToCsv(entriesList) {
+      const headers = ['Tanggal', 'Jam', 'Jenis', 'Kategori_atau_Warna', 'Volume_ml', 'Catatan', 'Berat_Badan_kg'];
+      const sorted = [...entriesList].sort((a, b) => {
+        if (a.date !== b.date) return a.date.localeCompare(b.date);
+        return a.time.localeCompare(b.time);
+      });
+
+      const escapeCsv = (val) => {
+        const str = String(val == null ? '' : val).replace(/"/g, '""');
+        return `"${str}"`;
+      };
+
+      const rows = sorted.map((e) => {
+        const jenisLabel = e.type === 'intake' ? 'Cairan Masuk' : 'Urin Keluar';
+        const detail = e.type === 'intake' ? (e.category || '') : (e.color || '');
+        const bb = typeof state.weights[e.date] === 'number' ? state.weights[e.date].toFixed(1) : '';
+        return [
+          escapeCsv(e.date),
+          escapeCsv(e.time),
+          escapeCsv(jenisLabel),
+          escapeCsv(detail),
+          escapeCsv(e.volumeMl),
+          escapeCsv(e.note || ''),
+          escapeCsv(bb)
+        ].join(',');
+      });
+
+      return '\uFEFF' + [headers.map(escapeCsv).join(','), ...rows].join('\n');
+    }
+
+    /**
+     * Mengunduh string CSV sebagai file di perangkat pengguna.
+     */
+    function downloadCsvFile(csvContent, filename) {
+      try {
+        const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = url;
+        link.setAttribute('download', filename);
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+        URL.revokeObjectURL(url);
+        showToast(`File ${filename} berhasil diunduh.`, 'success');
+      } catch (err) {
+        console.error('Gagal mengunduh CSV:', err);
+        showToast('Tidak dapat mengunduh file CSV di browser ini.', 'danger');
+      }
+    }
+
+    /**
+     * Menyalin teks ringkasan ke clipboard dengan fallback execCommand untuk lingkungan iframe.
+     */
+    function copyTextToClipboard(text) {
+      if (!text) return;
+      const textarea = document.createElement('textarea');
+      textarea.value = text;
+      textarea.setAttribute('readonly', '');
+      textarea.style.position = 'fixed';
+      textarea.style.opacity = '0';
+      document.body.appendChild(textarea);
+      textarea.select();
+
+      let copied = false;
+      try {
+        copied = document.execCommand('copy');
+      } catch (err) {
+        copied = false;
+      }
+      document.body.removeChild(textarea);
+
+      if (copied) {
+        showToast('Ringkasan berhasil disalin ke papan klip.', 'success');
+      } else if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text)
+          .then(() => showToast('Ringkasan berhasil disalin ke papan klip.', 'success'))
+          .catch(() => showToast('Silakan salin manual dari kotak pratinjau.', 'warning'));
+      } else {
+        showToast('Silakan salin manual dari kotak pratinjau.', 'warning');
+      }
+    }
+
+    /**
+     * Merender seluruh tampilan aplikasi berdasarkan tanggal dan filter aktif.
+     */
+    function renderAll() {
+      const summary = computeDailySummary(selectedDate);
+      renderAlerts(summary);
+      renderSummary(summary);
+      renderLogList(summary);
+      renderSummaryPreview(summary);
+    }
+
+    /**
+     * Mengatur tab aktif pada formulir manual (Cairan Masuk vs Urin Keluar).
+     */
+    function setFormTab(tabName) {
+      const tabIntake = document.getElementById('tab-intake');
+      const tabOutput = document.getElementById('tab-output');
+      const formIntake = document.getElementById('form-intake');
+      const formOutput = document.getElementById('form-output');
+
+      if (tabName === 'intake') {
+        tabIntake.setAttribute('aria-selected', 'true');
+        tabOutput.setAttribute('aria-selected', 'false');
+        tabIntake.className = 'py-3 px-4 rounded-xl font-extrabold text-sm sm:text-base bg-sky-600 text-white shadow-xs transition';
+        tabOutput.className = 'py-3 px-4 rounded-xl font-extrabold text-sm sm:text-base text-slate-700 hover:bg-white/70 transition';
+        formIntake.classList.remove('hidden');
+        formOutput.classList.add('hidden');
+      } else {
+        tabOutput.setAttribute('aria-selected', 'true');
+        tabIntake.setAttribute('aria-selected', 'false');
+        tabOutput.className = 'py-3 px-4 rounded-xl font-extrabold text-sm sm:text-base bg-amber-600 text-white shadow-xs transition';
+        tabIntake.className = 'py-3 px-4 rounded-xl font-extrabold text-sm sm:text-base text-slate-700 hover:bg-white/70 transition';
+        formOutput.classList.remove('hidden');
+        formIntake.classList.add('hidden');
+      }
+    }
+
+    /**
+     * Mengatur filter riwayat (Semua / Masuk / Urin).
+     */
+    function setFilter(filterValue) {
+      activeFilter = filterValue;
+      document.querySelectorAll('.filter-btn').forEach((btn) => {
+        const isActive = btn.getAttribute('data-filter') === filterValue;
+        btn.className = isActive
+          ? 'filter-btn px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold bg-slate-900 text-white transition'
+          : 'filter-btn px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold text-slate-700 hover:bg-white transition';
+      });
+      renderLogList(computeDailySummary(selectedDate));
+    }
+
+    /**
+     * Membuka modal pengaturan target & berat badan.
+     */
+    function openTargetModal() {
+      document.getElementById('modal-target-ml').value = String(state.targetIntakeMl || 1500);
+      const currentW = state.weights[selectedDate];
+      document.getElementById('modal-weight-kg').value = typeof currentW === 'number' ? currentW.toFixed(1) : '';
+      const modal = document.getElementById('target-modal');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+    }
+
+    /**
+     * Menutup modal pengaturan target & berat badan.
+     */
+    function closeTargetModal() {
+      const modal = document.getElementById('target-modal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    }
+
+    /**
+     * Membuka modal konfirmasi hapus catatan.
+     */
+    function openDeleteModal(entryId) {
+      const found = state.entries.find((e) => e.id === entryId);
+      if (!found) return;
+      pendingDeleteId = entryId;
+      const jenisText = found.type === 'intake' ? 'Cairan Masuk' : 'Urin Keluar';
+      document.getElementById('delete-modal-desc').textContent =
+        `Hapus catatan ${jenisText} sebesar ${found.volumeMl} ml pada jam ${found.time}?`;
+      const modal = document.getElementById('delete-modal');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+    }
+
+    /**
+     * Menutup modal konfirmasi hapus catatan.
+     */
+    function closeDeleteModal() {
+      pendingDeleteId = null;
+      const modal = document.getElementById('delete-modal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    }
+
+    /**
+     * Menghubungkan seluruh event listener setelah DOM siap.
+     */
+    function initEvents() {
+      // Navigasi tanggal
+      document.getElementById('selected-date').addEventListener('change', (e) => {
+        if (e.target.value) {
+          selectedDate = e.target.value;
+          renderAll();
+        }
+      });
+
+      document.getElementById('btn-prev-day').addEventListener('click', () => {
+        selectedDate = shiftDateString(selectedDate, -1);
+        renderAll();
+      });
+
+      document.getElementById('btn-next-day').addEventListener('click', () => {
+        selectedDate = shiftDateString(selectedDate, 1);
+        renderAll();
+      });
+
+      document.getElementById('btn-today').addEventListener('click', () => {
+        selectedDate = getLocalDateString();
+        renderAll();
+      });
+
+      // Simpan berat badan cepat dari kartu ringkasan
+      document.getElementById('btn-save-weight').addEventListener('click', () => {
+        const val = document.getElementById('quick-weight-input').value;
+        saveWeightForDate(selectedDate, val);
+      });
+
+      // Tombol input cepat sekali ketuk
+      document.querySelectorAll('.quick-add-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const type = btn.getAttribute('data-quick-type');
+          const vol = Number(btn.getAttribute('data-quick-vol'));
+          const label = btn.getAttribute('data-quick-label') || '';
+          addEntry({
+            date: selectedDate,
+            time: getCurrentTimeString(),
+            type,
+            category: type === 'intake' ? 'Air putih' : '',
+            color: type === 'output' ? 'Kuning jernih' : '',
+            volumeMl: vol,
+            note: label
+          });
+        });
+      });
+
+      // Tab formulir manual
+      document.getElementById('tab-intake').addEventListener('click', () => setFormTab('intake'));
+      document.getElementById('tab-output').addEventListener('click', () => setFormTab('output'));
+
+      // Submit formulir cairan masuk
+      document.getElementById('form-intake').addEventListener('submit', (e) => {
+        e.preventDefault();
+        const category = document.getElementById('intake-type').value;
+        const volumeMl = document.getElementById('intake-volume').value;
+        const time = document.getElementById('intake-time').value || getCurrentTimeString();
+        const note = document.getElementById('intake-note').value;
+
+        const ok = addEntry({
+          date: selectedDate,
+          time,
+          type: 'intake',
+          category,
+          volumeMl,
+          note
+        });
+
+        if (ok) {
+          document.getElementById('intake-volume').value = '';
+          document.getElementById('intake-note').value = '';
+          document.getElementById('intake-time').value = getCurrentTimeString();
+        }
+      });
+
+      // Submit formulir urin keluar
+      document.getElementById('form-output').addEventListener('submit', (e) => {
+        e.preventDefault();
+        const volumeMl = document.getElementById('output-volume').value;
+        const color = document.getElementById('output-color').value;
+        const time = document.getElementById('output-time').value || getCurrentTimeString();
+        const note = document.getElementById('output-note').value;
+
+        const ok = addEntry({
+          date: selectedDate,
+          time,
+          type: 'output',
+          color,
+          volumeMl,
+          note
+        });
+
+        if (ok) {
+          document.getElementById('output-volume').value = '';
+          document.getElementById('output-note').value = '';
+          document.getElementById('output-time').value = getCurrentTimeString();
+        }
+      });
+
+      // Filter riwayat log
+      document.querySelectorAll('.filter-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          setFilter(btn.getAttribute('data-filter'));
+        });
+      });
+
+      // Delegasi event tombol hapus pada daftar riwayat
+      document.getElementById('log-list').addEventListener('click', (e) => {
+        const delBtn = e.target.closest('.delete-entry-btn');
+        if (!delBtn) return;
+        const entryId = delBtn.getAttribute('data-delete-id');
+        if (entryId) openDeleteModal(entryId);
+      });
+
+      // Konfirmasi hapus catatan
+      document.getElementById('btn-cancel-delete').addEventListener('click', closeDeleteModal);
+      document.getElementById('btn-confirm-delete').addEventListener('click', () => {
+        if (!pendingDeleteId) return;
+        state.entries = state.entries.filter((item) => item.id !== pendingDeleteId);
+        saveState();
+        closeDeleteModal();
+        renderAll();
+        showToast('Catatan telah dihapus.', 'info');
+      });
+
+      // Modal pengaturan target & berat badan
+      document.getElementById('btn-open-target-modal').addEventListener('click', openTargetModal);
+      document.getElementById('btn-close-target-modal').addEventListener('click', closeTargetModal);
+      document.getElementById('btn-cancel-target').addEventListener('click', closeTargetModal);
+
+      document.querySelectorAll('.preset-target-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const preset = btn.getAttribute('data-preset-target');
+          document.getElementById('modal-target-ml').value = preset;
+        });
+      });
+
+      document.getElementById('btn-save-settings').addEventListener('click', () => {
+        const targetVal = Number(document.getElementById('modal-target-ml').value);
+        if (!targetVal || targetVal < 300 || targetVal > 6000) {
+          showToast('Batas target minum harus antara 300–6000 ml.', 'warning');
+          return;
+        }
+
+        state.targetIntakeMl = Math.round(targetVal);
+
+        const weightInputRaw = document.getElementById('modal-weight-kg').value.trim();
+        if (weightInputRaw !== '') {
+          const wNum = parseFloat(weightInputRaw);
+          if (isNaN(wNum) || wNum < 20 || wNum > 250) {
+            showToast('Berat badan harus antara 20–250 kg.', 'warning');
+            return;
+          }
+          state.weights[selectedDate] = Math.round(wNum * 10) / 10;
+        }
+
+        saveState();
+        closeTargetModal();
+        renderAll();
+        showToast('Pengaturan berhasil disimpan.', 'success');
+      });
+
+      // Salin ringkasan teks & ekspor CSV
+      document.getElementById('btn-copy-summary').addEventListener('click', () => {
+        const summary = computeDailySummary(selectedDate);
+        copyTextToClipboard(buildTextSummary(summary));
+      });
+
+      document.getElementById('btn-download-csv').addEventListener('click', () => {
+        const dayEntries = state.entries.filter((e) => e.date === selectedDate);
+        const csv = entriesToCsv(dayEntries);
+        downloadCsvFile(csv, `catatan-cairan-${selectedDate}.csv`);
+      });
+
+      document.getElementById('btn-download-all-csv').addEventListener('click', () => {
+        const csv = entriesToCsv(state.entries);
+        downloadCsvFile(csv, `semua-catatan-cairan-${getLocalDateString()}.csv`);
+      });
+    }
+
+    // Inisialisasi aplikasi saat halaman dimuat
+    document.addEventListener('DOMContentLoaded', () => {
+      resetDefaultTimes();
+      initEvents();
+      renderAll();
+    });
+  </script>
+</body>
+</html>
